@@ -547,6 +547,13 @@ class MigrateDataCommand extends AbstractBitrixCommand
             }
         }
 
+        // "lat,lng" goes into a JSON column the model casts to an array, so as
+        // a JSON string. Encoded here: SQLite does not tell a JSON column from
+        // text, and the cast reads a bare pair as nothing.
+        if ($property->isMap() && is_string($value)) {
+            return json_encode($value);
+        }
+
         // Transform by type
         if ($property->isCheckbox()) {
             return in_array($value, ['Y', '1', 1, true], true);

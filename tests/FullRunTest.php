@@ -10,6 +10,10 @@ declare(strict_types=1);
 namespace Atrium\Bitrix\Tests;
 
 use Atrium\Admin\AtriumServiceProvider;
+use Atrium\Admin\Fields\Field;
+use Atrium\Admin\Fields\MapField;
+use Atrium\Admin\Http\Controllers\AdminController;
+use Atrium\Admin\Maps\Location;
 use Atrium\Admin\Models\Site;
 use Atrium\Bitrix\BitrixServiceProvider;
 use Atrium\Bitrix\Tests\Fixtures\SyntheticBitrix;
@@ -153,6 +157,28 @@ final class FullRunTest extends TestCase
     }
 
     /**
+     * A map property keeps the "lat,lng" string Bitrix kept, and the map
+     * field reads it from the generated model as it is.
+     */
+    private function assertTheMapPointArrived(): void
+    {
+        $model = self::NAMESPACE.'\\Product';
+        $fields = array_values(array_filter(
+            AdminController::fieldsOf($model),
+            static fn (Field $field): bool => $field instanceof MapField,
+        ));
+        $this->assertCount(1, $fields);
+
+        $value = $model::query()->where('bitrix_id', 1)->sole()->getAttribute($fields[0]->getColumn());
+
+        $this->assertSame('53.9,27.56', $value);
+        $this->assertSame('53.9,27.56', $fields[0]->transformValue($value));
+        $this->assertSame(['lat' => 53.9, 'lng' => 27.56, 'area' => []], Location::from($value)?->toArray());
+        // A product without a point has none, not one at 0,0.
+        $this->assertNull(Location::from($model::query()->where('bitrix_id', 2)->sole()->getAttribute($fields[0]->getColumn())));
+    }
+
+    /**
      * Spot checks on what the parity report does not look at: the values.
      */
     private function assertDataArrived(): void
@@ -169,6 +195,7 @@ final class FullRunTest extends TestCase
         $this->assertSame('Y', $laptop->orderable);
         $this->assertSame(['Backlit keyboard', 'Fingerprint reader'], json_decode((string) $laptop->features, true));
         $this->assertSame((int) DB::table('brands')->where('xml_id', 'northwind')->value('id'), (int) $laptop->brand);
+        $this->assertTheMapPointArrived();
         $this->assertCount(2, (array) json_decode((string) $laptop->photos, true));
         $this->assertNotEmpty($laptop->manual);
         $this->assertFileExists(public_path(ltrim((string) $laptop->preview_picture, '/')));
